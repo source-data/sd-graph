@@ -5,6 +5,14 @@ log:
 accessLog:
   filePath: /var/log/traefik/access.log
   bufferingSize: 100
+  # Keep only User-Agent of the request headers: the usage statistics (source-data/workflows,
+  # usage_stats/) tell browsers, scripts and bots apart by it. Without this, Traefik drops all
+  # headers and the access log's user-agent field is always "-".
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        User-Agent: keep
 
 entryPoints:
   web:
