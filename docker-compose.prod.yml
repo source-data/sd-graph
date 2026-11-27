@@ -39,7 +39,8 @@ services:
       - ./.env
     volumes:
       - production_traefik:/etc/traefik/acme
-      - production_traefik_logs:/var/log/traefik
+      # A host directory rather than a volume for easier log shipping.
+      - /var/log/traefik:/var/log/traefik
     ports:
       - "0.0.0.0:80:80"
       - "0.0.0.0:443:443"
@@ -58,5 +59,4 @@ volumes:
   production_neo4j_data: {}
   production_neo4j_logs: {}
   production_traefik: {}
-  production_traefik_logs: {}
   production_redis: {}
