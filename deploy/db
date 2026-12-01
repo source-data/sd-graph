@@ -120,29 +120,25 @@ update_local_neo4j() {
   }
 
   update_fulltext_biorxiv() {
-    log "updating meca archives"
-    # only downloads MECA archives from 2021 onwards
-    aws s3 sync \
-      --request-payer requester \
-      --exclude "*" --include "*.meca" \
-      --exclude "*_2018/*" --exclude "*_2019/*" --exclude "*_2020/*" --exclude "*_2021/*" --exclude "*_2022/*" --exclude "*_2023/*" --exclude "*_2024/*" --exclude "*_2025/*" \
-      s3://biorxiv-src-monthly/Current_Content $BIORXIV_PATH
+    biorxiv_folder_name() {
+      # count from the 15th: `date --date="-1 month"` on the 29th-31st overflows into the same month
+      local d="$(date +%Y-%m-15) -$1 month"
+      echo "$(LC_TIME=en_US.UTF-8 date --date="$d" +%B)_$(date --date="$d" +%Y)"
+    }
+    # Import everything from the current and the previous month to ensure we get all preprints.
+    local folders=("$(biorxiv_folder_name 1)" "$(biorxiv_folder_name 0)")
+
+    # download first: a failed sync must not leave the db purged
+    for folder_name in "${folders[@]}"; do
+      log "updating meca archives from s3://biorxiv-src-monthly/Current_Content/${folder_name}"
+      aws s3 sync --request-payer requester --exclude "*" --include "*.meca" \
+        "s3://biorxiv-src-monthly/Current_Content/${folder_name}" "${BIORXIV_PATH}/${folder_name}"
+    done
 
     log "remove prelim articles obtained from the CrossRef and bioRxiv APIs"
     cat neotools/purge_prelim.cql | docker-compose -f docker-compose.yml -f docker-compose.deploy.yml run --rm neo4j cypher-shell -a bolt://neo4j:7687 -u neo4j -p $NEO_PASSWORD
 
-    log "import full text biorxiv preprints"
-    biorxiv_folder_name() {
-      local month_delta="$1"
-      local MONTH=`LC_TIME=en_US.UTF-8 date --date="-$month_delta month" +%B`
-      local YEAR=`date --date="-$month_delta month" +%Y`
-      echo "${MONTH}_${YEAR}"
-    }
-    # Import everything from the current and the previous month to ensure we get all preprints.
-    local first_month_delta=1
-    local last_month_delta=0
-    for ((delta=${first_month_delta}; delta >= ${last_month_delta}; delta -= 1)); do
-      folder_name=`biorxiv_folder_name "${delta}"`
+    for folder_name in "${folders[@]}"; do
       log "importing full text biorxiv preprints from ${BIORXIV_PATH}/${folder_name}"
       docker-compose -f docker-compose.yml -f docker-compose.deploy.yml run --rm flask python -m neotools.rxiv2neo "/app/biorxiv/$folder_name" --type meca
     done
